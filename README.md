@@ -1,12 +1,12 @@
-# Savin770 OTP
+# InboxKey OTP
 
-A small, personal-use Chrome extension that helps me find verification codes in my Gmail inbox without having to open Gmail every time.
+A small, personal-use Chrome extension that helps you find verification codes in your Gmail inbox without having to open Gmail every time.
 
-> Made by **@savin770**. Built for my own workflow, shared in case it's useful to someone else.
+> Built by **@sabin770**. Built for my own workflow, shared in case it's useful to someone else.
 
 ## What it does
 
-Savin770 OTP checks recent messages in your Gmail inbox and looks for likely one-time passwords (OTPs) and verification codes. When it finds one, it shows the code in the extension popup with the sender, email subject, and message date.
+InboxKey OTP checks recent messages in your Gmail inbox and looks for likely one-time passwords (OTPs) and verification codes. When it finds one, it shows the code in the extension popup with the sender, email subject, and message date.
 
 - Scan up to 30 recent emails from the last 7 days.
 - Spot likely 4–8 digit verification codes.
