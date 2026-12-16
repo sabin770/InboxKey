@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Savin770 OTP</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="brand-mark" aria-hidden="true">S</div>
+      <div class="brand-copy">
+        <h1>Savin770 OTP</h1>
+        <p>Verification codes from Gmail</p>
+      </div>
+      <span class="access-label">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        Read only
+      </span>
+    </header>
+
+    <button id="scan" class="primary">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4.9 16A8 8 0 0 0 19.1 17L20 12"/><path d="M4 17v-5h5"/><path d="M19.1 8A8 8 0 0 0 4.9 7L4 12"/></svg>
+      Scan recent emails
+    </button>
+
+    <p id="status" class="status" role="status">Connect to Gmail to find your latest codes.</p>
+    <section id="results" aria-live="polite"></section>
+
+    <div class="footer">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>Gmail read-only access</span>
+    </div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
