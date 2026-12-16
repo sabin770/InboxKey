@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Savin770 OTP",
+  "name": "InboxKey OTP",
   "version": "1.0.0",
   "description": "Privately find verification codes in your Gmail inbox.",
   "permissions": [
@@ -12,13 +12,13 @@
     "https://gmail.googleapis.com/*"
   ],
   "oauth2": {
-    "client_id": "REPLACE_WITH_YOUR_CLIENT_ID.apps.googleusercontent.com",
+    "client_id": "741824544898-9s05rnj7qhg5p81rlagknf2frf8oam94.apps.googleusercontent.com",
     "scopes": [
       "https://www.googleapis.com/auth/gmail.readonly"
     ]
   },
   "action": {
-    "default_title": "Savin770 OTP",
+    "default_title": "InboxKey OTP",
     "default_popup": "popup.html"
   }
 }
