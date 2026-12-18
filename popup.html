@@ -22,15 +22,18 @@
 
     <button id="scan" class="primary">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4.9 16A8 8 0 0 0 19.1 17L20 12"/><path d="M4 17v-5h5"/><path d="M19.1 8A8 8 0 0 0 4.9 7L4 12"/></svg>
-      Scan recent emails
+      <span id="scan-label">Scan recent emails</span>
     </button>
 
     <p id="status" class="status" role="status">Connect to Gmail to find your latest codes.</p>
     <section id="results" aria-live="polite"></section>
 
     <div class="footer">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg>
-      <span>Gmail read-only access</span>
+      <span class="footer-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg>
+        Gmail read-only access
+      </span>
+      <button id="clear" class="link" type="button">Sign out &amp; clear</button>
     </div>
   </main>
   <script src="popup.js"></script>
