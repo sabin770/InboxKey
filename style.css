@@ -4,9 +4,18 @@
 
 :root {
   color-scheme: light;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Google Sans", Roboto, Arial, Helvetica, sans-serif;
+  --blue: #1a73e8;
+  --blue-dark: #1558b0;
+  --red: #d93025;
+  --red-dark: #b3261e;
+  --green: #1e8e3e;
+  --card: #f6f8fc;
+  --card-line: #e8eaed;
+  --muted: #5f6368;
+  --text: #202124;
   background: #ffffff;
-  color: #171717;
+  color: var(--text);
 }
 
 body {
@@ -14,8 +23,8 @@ body {
   min-height: 300px;
   margin: 0;
   background: #ffffff;
-  color: #171717;
-  font: 14px/1.45 Arial, Helvetica, sans-serif;
+  color: var(--text);
+  font: 14px/1.45 "Google Sans", Roboto, Arial, Helvetica, sans-serif;
 }
 
 .app {
@@ -27,6 +36,8 @@ body {
   align-items: center;
   gap: 11px;
   margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--card-line);
 }
 
 .brand-mark {
@@ -35,7 +46,7 @@ body {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: 9px;
+  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -55,11 +66,12 @@ h1 {
   line-height: 1.3;
   font-weight: 650;
   letter-spacing: -0.2px;
+  color: var(--text);
 }
 
 .brand-copy p {
   margin: 3px 0 0;
-  color: #737373;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -69,9 +81,10 @@ h1 {
   gap: 5px;
   margin-left: auto;
   padding: 5px 7px;
-  border: 1px solid #e5e5e5;
+  border: 1px solid var(--card-line);
   border-radius: 6px;
-  color: #525252;
+  background: var(--card);
+  color: var(--muted);
   font-size: 10px;
   white-space: nowrap;
 }
@@ -88,118 +101,283 @@ h1 {
   stroke-linejoin: round;
 }
 
+/* ---------- scan button ---------- */
+
 .primary {
   width: 100%;
-  min-height: 40px;
+  min-height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid #171717;
-  border-radius: 7px;
+  border: 0;
+  border-radius: 999px;
   padding: 10px 14px;
   background: #171717;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, .3), 0 4px 8px 3px rgba(60, 64, 67, .15);
   color: #ffffff;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
 }
 
 .primary:hover {
   background: #333333;
-  border-color: #333333;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, .3), 0 6px 10px 4px rgba(60, 64, 67, .18);
+}
+
+.primary:active {
+  transform: scale(0.98);
 }
 
 .primary:focus-visible,
-.copy:focus-visible {
-  outline: 2px solid #737373;
+.copy-btn:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 
 .primary:disabled {
-  opacity: .55;
+  opacity: .6;
   cursor: wait;
+}
+
+.primary.loading svg {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 .status {
   min-height: 18px;
   margin: 13px 1px 10px;
-  color: #737373;
+  color: var(--muted);
   font-size: 11px;
 }
 
+/* ---------- code card ---------- */
+
 .item {
-  margin: 9px 0;
-  padding: 12px;
-  border: 1px solid #e5e5e5;
-  border-radius: 8px;
-  background: #ffffff;
+  margin: 10px 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--card);
+  transition: background-color 120ms ease;
+  animation: card-in 280ms ease both;
+}
+
+.item:hover {
+  background: #eef2fc;
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.item.stale {
+  opacity: .7;
 }
 
 .top {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 10px;
 }
 
-.sender {
-  overflow-wrap: anywhere;
-  color: #262626;
+.label {
+  color: var(--muted);
   font-size: 12px;
   font-weight: 600;
 }
 
 .when {
-  color: #737373;
+  color: var(--muted);
   font-size: 10px;
   white-space: nowrap;
 }
 
-.subject {
-  margin: 5px 0 11px;
-  overflow-wrap: anywhere;
-  color: #737373;
+.meta {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--muted);
   font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.code-row {
+.sender {
+  font-weight: 600;
+}
+
+.digits {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
+  margin: 12px 0 14px;
+  cursor: pointer;
 }
 
-.code {
-  color: #171717;
-  font: 650 22px/1.2 Consolas, "Courier New", monospace;
-  letter-spacing: 2px;
-}
-
-.copy {
-  border: 1px solid #d4d4d4;
-  border-radius: 6px;
-  padding: 6px 10px;
+.digit {
+  width: 30px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
   background: #ffffff;
-  color: #262626;
+  box-shadow: 0 1px 2px rgba(20, 40, 60, .12);
+  color: var(--text);
+  font: 500 22px/1 Consolas, "Courier New", monospace;
+}
+
+.digit.pop {
+  animation: pop 420ms cubic-bezier(.3, 1.6, .5, 1) both;
+  animation-delay: calc(var(--i) * 45ms);
+}
+
+@keyframes pop {
+  0%   { transform: none; background: #ffffff; }
+  40%  { transform: translateY(-5px) scale(1.12); background: #dff3e8; }
+  100% { transform: none; background: #ffffff; }
+}
+
+/* ---------- copy button ---------- */
+
+.copy-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 128px;
+  height: 38px;
+  padding: 0 20px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--blue);
+  box-shadow: 0 3px 8px rgba(10, 92, 149, .35);
+  color: #ffffff;
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color 200ms ease, box-shadow 200ms ease, transform 120ms ease;
 }
 
-.copy:hover {
-  background: #f5f5f5;
+.copy-btn:hover {
+  background: var(--blue-dark);
 }
+
+.copy-btn:active {
+  transform: scale(0.96);
+}
+
+.copy-btn .ico {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.copy-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.copy-btn .ico-check {
+  position: absolute;
+  left: 20px;
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+.copy-btn .tick {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+}
+
+.copy-btn .txt {
+  position: relative;
+  display: grid;
+}
+
+.copy-btn .t-copy,
+.copy-btn .t-done {
+  grid-area: 1 / 1;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.copy-btn .t-done {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+/* copied state */
+.copy-btn.copied {
+  background: var(--green);
+  box-shadow: 0 3px 8px rgba(31, 143, 85, .4);
+}
+
+.copy-btn.copied .ico-copy {
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.copy-btn.copied .ico-check {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 150ms ease 80ms, transform 250ms cubic-bezier(.3, 1.6, .5, 1) 80ms;
+}
+
+.copy-btn.copied .tick {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 300ms ease 120ms;
+}
+
+.copy-btn.copied .t-copy {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.copy-btn.copied .t-done {
+  opacity: 1;
+  transform: none;
+}
+
+.copy-btn.copied::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle, rgba(255, 255, 255, .45), transparent 65%);
+  animation: ripple 600ms ease-out both;
+}
+
+@keyframes ripple {
+  from { opacity: 1; transform: scale(0.2); }
+  to   { opacity: 0; transform: scale(1.6); }
+}
+
+/* ---------- misc ---------- */
 
 .empty {
   padding: 18px 12px;
-  border: 1px solid #e5e5e5;
-  border-radius: 8px;
-  color: #737373;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--muted);
   font-size: 12px;
   text-align: center;
 }
@@ -207,16 +385,45 @@ h1 {
 .footer {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 19px;
   padding-top: 12px;
-  border-top: 1px solid #eeeeee;
-  color: #737373;
+  border-top: 1px solid var(--card-line);
+  color: var(--muted);
   font-size: 10px;
+}
+
+.footer-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .footer svg {
   width: 13px;
   height: 13px;
+}
+
+.link {
+  border: 0;
+  padding: 2px 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
 }
