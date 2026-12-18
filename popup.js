@@ -1,23 +1,58 @@
+const MAX_MESSAGES = 25;
+const QUERY = "newer_than:1d";
+const FRESH_MS = 10 * 60 * 1000;       // codes older than this are marked "older"
+const AUTO_REFRESH_MS = 30 * 1000;     // refresh on open if the saved scan is older
+
+// storage.session keeps results while the browser is open, and clears them
+// when it closes. Falls back to local storage on very old browsers.
+const session = chrome.storage.session || chrome.storage.local;
+
 const scanButton = document.getElementById("scan");
+const scanLabel = document.getElementById("scan-label");
 const statusEl = document.getElementById("status");
 const resultsEl = document.getElementById("results");
+const clearButton = document.getElementById("clear");
+
+const COPY_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
+const CHECK_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+let state = null; // { items, checked, scannedAt }
+
+/* ---------- helpers ---------- */
 
 function setStatus(message) {
   statusEl.textContent = message;
 }
 
-function getToken(interactive) {
-  return new Promise((resolve, reject) => {
-    chrome.identity.getAuthToken({ interactive }, (token) => {
-      const err = chrome.runtime.lastError;
-      if (err || !token) {
-        reject(new Error(err?.message || "Google authorization was not completed."));
-      } else {
-        resolve(token);
-      }
-    });
-  });
+function relTime(ms) {
+  if (!ms) return "";
+  const diff = Date.now() - ms;
+  if (diff < 45 * 1000) return "Just now";
+  const mins = Math.round(diff / 60000);
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
 }
+
+function senderName(from) {
+  const name = (from || "").replace(/<[^>]*>/, "").replace(/"/g, "").trim();
+  return name || (from || "").replace(/[<>]/g, "") || "Unknown sender";
+}
+
+/* ---------- auth (handled by background.js) ---------- */
+
+async function getToken(interactive) {
+  const { auth } = await session.get("auth");
+  if (auth && auth.expiresAt > Date.now() + 60 * 1000) return auth.token;
+  const res = await chrome.runtime.sendMessage({ type: "auth", interactive });
+  if (!res?.ok) throw new Error(res?.error || "Google authorization was not completed.");
+  return res.token;
+}
+
+/* ---------- Gmail ---------- */
 
 async function gmailGet(path, token) {
   const response = await fetch(
@@ -26,7 +61,9 @@ async function gmailGet(path, token) {
   );
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`Gmail API error (${response.status}): ${body.slice(0, 240)}`);
+    const err = new Error(`Gmail API error (${response.status}): ${body.slice(0, 240)}`);
+    err.status = response.status;
+    throw err;
   }
   return response.json();
 }
@@ -69,107 +106,211 @@ function extractCode(text) {
   return null;
 }
 
-function formatDate(internalDate) {
-  if (!internalDate) return "";
-  const date = new Date(Number(internalDate));
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleString([], {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      });
-}
-
-function render(items, totalCount, foundCount) {
-  resultsEl.replaceChildren();
-  if (!items.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "No likely verification codes found in recent emails.";
-    resultsEl.append(empty);
-    setStatus(`Checked ${totalCount} recent email${totalCount === 1 ? "" : "s"} · 0 codes found.`);
-    return;
-  }
-  setStatus(`Checked ${totalCount} recent email${totalCount === 1 ? "" : "s"} · ${foundCount} possible code${foundCount === 1 ? "" : "s"} found.`);
-  for (const item of items) {
-    const card = document.createElement("article");
-    card.className = "item";
-    const top = document.createElement("div");
-    top.className = "top";
-    const sender = document.createElement("div");
-    sender.className = "sender";
-    sender.textContent = item.from || "Unknown sender";
-    const when = document.createElement("div");
-    when.className = "when";
-    when.textContent = item.date;
-    top.append(sender, when);
-    const subject = document.createElement("div");
-    subject.className = "subject";
-    subject.textContent = item.subject || "(No subject)";
-    const row = document.createElement("div");
-    row.className = "code-row";
-    const code = document.createElement("div");
-    code.className = "code";
-    code.textContent = item.code;
-    const copy = document.createElement("button");
-    copy.className = "copy";
-    copy.textContent = "Copy";
-    copy.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(item.code);
-      copy.textContent = "Copied";
-      setTimeout(() => (copy.textContent = "Copy"), 1100);
-    });
-    row.append(code, copy);
-    card.append(top, subject, row);
-    resultsEl.append(card);
-  }
-}
-
-async function scan() {
-  scanButton.disabled = true;
-  resultsEl.replaceChildren();
-  setStatus("Connecting securely to Gmail…");
-  try {
-    const token = await getToken(true);
-    const { items, count } = await scanGmail();
-    render(items, count, items.length);
-  } catch (error) {
-    setStatus(error.message || "Something went wrong while checking Gmail.");
-  } finally {
-    scanButton.disabled = false;
-  }
-}
-
-async function scanGmail() {
-  const token = await getToken(true);
-  const list = await gmailGet("messages?maxResults=30&q=newer_than%3A7d", token);
+async function scanGmail(token) {
+  const list = await gmailGet(
+    `messages?maxResults=${MAX_MESSAGES}&q=${encodeURIComponent(QUERY)}`,
+    token
+  );
   const messages = list.messages || [];
-  const found = [];
-  for (const message of messages) {
-    const data = await gmailGet(
-      `messages/${encodeURIComponent(message.id)}?format=full`,
-      token
-    );
+
+  // fetch all messages in parallel (much faster than one at a time)
+  const full = await Promise.all(
+    messages.map((m) =>
+      gmailGet(`messages/${encodeURIComponent(m.id)}?format=full`, token)
+    )
+  );
+
+  const items = [];
+  const seen = new Set();
+  for (const data of full) {
     const headers = data.payload?.headers || [];
     const chunks = [];
     collectText(data.payload, chunks);
     let body = chunks.join("\n");
     if (!body && data.snippet) body = data.snippet;
-    const code = extractCode(
-      `${header(headers, "subject")}\n${body}\n${data.snippet || ""}`
-    );
-    if (code) {
-      found.push({
-        code,
-        from: header(headers, "from"),
-        subject: header(headers, "subject"),
-        date: formatDate(data.internalDate),
-      });
-    }
+    const subject = header(headers, "subject");
+    const code = extractCode(`${subject}\n${body}\n${data.snippet || ""}`);
+    if (!code) continue;
+    const from = header(headers, "from");
+    const key = `${code}|${from}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({ code, from, subject, internalDate: Number(data.internalDate) || 0 });
   }
-  return { items: found, count: messages.length };
+  items.sort((a, b) => b.internalDate - a.internalDate);
+  return { items, checked: messages.length };
 }
 
-scanButton.addEventListener("click", scan);
+/* ---------- copy (with animation) ---------- */
+
+async function writeClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.append(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+}
+
+async function copyCode(code, button, digitEls) {
+  await writeClipboard(code);
+  button.classList.add("copied");
+  digitEls.forEach((d) => {
+    d.classList.remove("pop");
+    void d.offsetWidth; // restart the animation
+    d.classList.add("pop");
+  });
+  clearTimeout(button._timer);
+  button._timer = setTimeout(() => button.classList.remove("copied"), 1700);
+}
+
+/* ---------- rendering ---------- */
+
+function buildCard(item) {
+  const card = document.createElement("article");
+  card.className = "item";
+  card.dataset.t = String(item.internalDate);
+
+  const top = document.createElement("div");
+  top.className = "top";
+  const label = document.createElement("div");
+  label.className = "label";
+  const when = document.createElement("div");
+  when.className = "when";
+  top.append(label, when);
+
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const sender = document.createElement("span");
+  sender.className = "sender";
+  sender.textContent = senderName(item.from);
+  const subject = document.createElement("span");
+  subject.className = "subject";
+  subject.textContent = item.subject ? ` · ${item.subject}` : "";
+  meta.append(sender, subject);
+
+  const digits = document.createElement("div");
+  digits.className = "digits";
+  digits.setAttribute("aria-label", `Code ${item.code.split("").join(" ")}`);
+  const digitEls = [...item.code].map((ch, i) => {
+    const d = document.createElement("span");
+    d.className = "digit";
+    d.style.setProperty("--i", String(i));
+    d.textContent = ch;
+    digits.append(d);
+    return d;
+  });
+
+  const button = document.createElement("button");
+  button.className = "copy-btn";
+  button.type = "button";
+  button.innerHTML =
+    `<span class="ico ico-copy">${COPY_ICON}</span>` +
+    `<span class="ico ico-check">${CHECK_ICON}</span>` +
+    `<span class="txt"><span class="t-copy">Copy code</span><span class="t-done">Copied!</span></span>`;
+  button.addEventListener("click", () => copyCode(item.code, button, digitEls));
+  digits.addEventListener("click", () => copyCode(item.code, button, digitEls));
+
+  card.append(top, meta, digits, button);
+  return card;
+}
+
+function render() {
+  resultsEl.replaceChildren();
+  if (!state) return;
+  if (!state.items.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "No likely verification codes in the last 24 hours.";
+    resultsEl.append(empty);
+  } else {
+    state.items.forEach((item) => resultsEl.append(buildCard(item)));
+  }
+  scanLabel.textContent = "Refresh";
+  refreshTimes();
+}
+
+function refreshTimes() {
+  if (!state) return;
+  resultsEl.querySelectorAll(".item").forEach((card) => {
+    const t = Number(card.dataset.t);
+    const stale = Date.now() - t > FRESH_MS;
+    card.classList.toggle("stale", stale);
+    card.querySelector(".label").textContent = stale ? "Older code" : "Code requested";
+    card.querySelector(".when").textContent = relTime(t);
+  });
+  const n = state.items.length;
+  setStatus(
+    `Checked ${state.checked} email${state.checked === 1 ? "" : "s"} · ` +
+      `${n} code${n === 1 ? "" : "s"} found · updated ${relTime(state.scannedAt).toLowerCase()}`
+  );
+}
+
+/* ---------- scan flow ---------- */
+
+async function scan(interactive) {
+  scanButton.disabled = true;
+  scanButton.classList.add("loading");
+  setStatus(interactive ? "Connecting securely to Gmail…" : "Refreshing…");
+  try {
+    let token = await getToken(interactive);
+    let result;
+    try {
+      result = await scanGmail(token);
+    } catch (err) {
+      if (err.status !== 401) throw err;
+      await session.remove("auth"); // expired or revoked token: sign in again
+      token = await getToken(interactive);
+      result = await scanGmail(token);
+    }
+    state = { ...result, scannedAt: Date.now() };
+    await session.set({ state });
+    render();
+  } catch (error) {
+    if (interactive || !state) {
+      setStatus(
+        interactive
+          ? error.message || "Something went wrong while checking Gmail."
+          : "Tap the button to connect to Gmail."
+      );
+    } else {
+      refreshTimes(); // silent refresh failed: keep showing saved codes
+    }
+  } finally {
+    scanButton.disabled = false;
+    scanButton.classList.remove("loading");
+  }
+}
+
+async function signOut() {
+  await session.remove(["auth", "state"]);
+  await chrome.storage.local.remove("signedIn");
+  state = null;
+  resultsEl.replaceChildren();
+  scanLabel.textContent = "Scan recent emails";
+  setStatus("Signed out. Saved codes cleared.");
+}
+
+async function init() {
+  const saved = await session.get("state");
+  const { signedIn } = await chrome.storage.local.get("signedIn");
+  if (saved.state) {
+    state = saved.state;
+    render();
+  }
+  // Auto-refresh quietly when reopened and the saved scan is getting old.
+  if (signedIn && (!state || Date.now() - state.scannedAt > AUTO_REFRESH_MS)) {
+    scan(false);
+  }
+  setInterval(refreshTimes, 15 * 1000);
+}
+
+scanButton.addEventListener("click", () => scan(true));
+clearButton.addEventListener("click", signOut);
+init();
