@@ -6,6 +6,25 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow
 
  
 
+## [1.1.0] - 2026-12-18
+
+### Added
+- Background service worker (`background.js`) that owns the Google sign-in flow via `chrome.identity.launchWebAuthFlow`, replacing the old `chrome.identity.getAuthToken` call made directly from the popup.
+- Results are now kept in `chrome.storage.session` and auto-refreshed on open if the saved scan is older than 30 seconds, so they survive closing the popup instead of clearing every time.
+- App icon and logo: new transparent PNG mark used in the popup header, toolbar icon, and extension listing (16/32/48/128px).
+- Gmail-inbox-styled UI: Google Sans/Roboto font stack, Gmail blue (`#1a73e8`) and red (`#d93025`) accents, light-gray result cards, and a red pill Scan button matching Gmail's Compose button.
+
+### Changed
+- `manifest.json` now declares a fixed extension `key`, so the extension ID no longer changes when the project folder moves.
+- `minimum_chrome_version` set to `106`.
+- New OAuth client ID issued for the `launchWebAuthFlow`-based sign-in.
+
+### Fixed
+- Extension ID no longer shifts on folder move, which previously broke the OAuth client match.
+- Sign-in token is now requested once per scan instead of twice.
+
+### Known limitations
+- Sign-in still depends on Google's OAuth consent screen; broader Chromium-browser support (e.g. Brave) has not been separately verified against the new flow.
  
 ---
  
