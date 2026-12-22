@@ -4,6 +4,14 @@ A small, personal-use Chrome extension that helps you find verification codes in
 
 > Built by **@sabin770**. Built for my own workflow, shared in case it's useful to someone else.
 
+## Preview
+
+| Light theme | Dark theme |
+| --- | --- |
+| <img src="icons/theme-light.png" alt="InboxKey OTP popup in the light theme, with the code redacted" width="300"> | <img src="icons/theme-dark.png" alt="InboxKey OTP popup in the dark theme, with the code redacted" width="300"> |
+
+The verification code is obscured in these screenshots.
+
 ## What it does
 
 InboxKey OTP checks recent messages in your Gmail inbox and looks for likely one-time passwords (OTPs) and verification codes. When it finds one, it shows the code in the extension popup with the sender, email subject, and message date.

@@ -4,7 +4,11 @@ All notable changes to InboxKey OTP are recorded here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer](https://semver.org/).
  
 
- 
+## [Unreleased]
+
+### Added
+- Light and dark themes for the popup, with system-preference detection and a saved theme choice.
+
 
 ## [1.1.0] - 2026-12-18
 
