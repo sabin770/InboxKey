@@ -12,6 +12,33 @@ const scanLabel = document.getElementById("scan-label");
 const statusEl = document.getElementById("status");
 const resultsEl = document.getElementById("results");
 const clearButton = document.getElementById("clear");
+const themeToggle = document.getElementById("theme-toggle");
+
+/* ---------- theme (light/dark) ---------- */
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.setAttribute(
+    "aria-label",
+    theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+  );
+}
+
+async function initTheme() {
+  const { theme } = await chrome.storage.local.get("theme");
+  const systemDefault = window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+  applyTheme(theme || systemDefault);
+}
+
+themeToggle.addEventListener("click", async () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(next);
+  await chrome.storage.local.set({ theme: next });
+});
+
+initTheme();
 
 const COPY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
