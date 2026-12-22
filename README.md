@@ -28,7 +28,7 @@ The code detector uses simple text patterns. It is a convenience tool, so it can
 - The extension requests only the Gmail `gmail.readonly` permission.
 - It can read messages, but it cannot send, delete, archive, or edit emails.
 - Email content is fetched directly from Google's Gmail API and processed in the extension.
-- There is no Savin770 backend and no third-party server receiving your inbox content.
+- There is no backend and no third-party server receiving your inbox content.
 - Detected codes (sender, subject, code) are kept only in `chrome.storage.session`, so they survive closing the popup but are cleared when you close the browser or click **Sign out & clear**. Email bodies are never stored.
 - Google handles the sign-in and authorization flow.
 
