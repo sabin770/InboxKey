@@ -44,6 +44,8 @@ const COPY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>';
 const CHECK_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const OPEN_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 13v6H5V6h6"/></svg>';
 
 let state = null; // { items, checked, scannedAt }
 
@@ -123,12 +125,18 @@ function extractCode(text) {
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ");
   const patterns = [
     /(?:verification|verify|security|one[- ]time|otp|login|confirmation|passcode|authentication)[^\d]{0,55}(\d{4,8})/i,
+    /\b(?:code|otp|passcode)\s*(?:is|:|=)?\s*(\d{4,8})\b/i,
     /(\d{4,8})[^\d]{0,45}(?:is your|as your|your)\s+(?:verification|security|one[- ]time|login)?\s*(?:code|otp|passcode)/i,
     /\b(\d{6})\b/,
   ];
   for (const pattern of patterns) {
     const match = clean.match(pattern);
-    if (match) return match[1];
+    if (!match) continue;
+
+    const code = match[1];
+    if (/^(?:19|20)\d{2}$/.test(code)) continue;
+
+    return code;
   }
   return null;
 }
@@ -162,7 +170,13 @@ async function scanGmail(token) {
     const key = `${code}|${from}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    items.push({ code, from, subject, internalDate: Number(data.internalDate) || 0 });
+    items.push({
+      code,
+      from,
+      subject,
+      threadId: data.threadId,
+      internalDate: Number(data.internalDate) || 0,
+    });
   }
   items.sort((a, b) => b.internalDate - a.internalDate);
   return { items, checked: messages.length };
@@ -244,7 +258,30 @@ function buildCard(item) {
   button.addEventListener("click", () => copyCode(item.code, button, digitEls));
   digits.addEventListener("click", () => copyCode(item.code, button, digitEls));
 
-  card.append(top, meta, digits, button);
+  const actions = document.createElement("div");
+  actions.className = "card-actions";
+  actions.append(button);
+
+  if (item.threadId) {
+    const openButton = document.createElement("button");
+    openButton.className = "open-email-btn";
+    openButton.type = "button";
+    openButton.setAttribute("aria-label", "Open email in Gmail");
+    openButton.title = "Open email in Gmail";
+    openButton.innerHTML = OPEN_ICON;
+    openButton.addEventListener("click", async () => {
+      try {
+        await chrome.tabs.create({
+          url: `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(item.threadId)}`,
+        });
+      } catch (error) {
+        setStatus(error.message || "Couldn't open this email in Gmail.");
+      }
+    });
+    actions.append(openButton);
+  }
+
+  card.append(top, meta, digits, actions);
   return card;
 }
 
@@ -332,7 +369,11 @@ async function init() {
     render();
   }
   // Auto-refresh quietly when reopened and the saved scan is getting old.
-  if (signedIn && (!state || Date.now() - state.scannedAt > AUTO_REFRESH_MS)) {
+  const missingThreadIds = state?.items?.some((item) => !item.threadId);
+  if (
+    signedIn &&
+    (!state || missingThreadIds || Date.now() - state.scannedAt > AUTO_REFRESH_MS)
+  ) {
     scan(false);
   }
   setInterval(refreshTimes, 15 * 1000);

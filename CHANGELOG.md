@@ -1,13 +1,17 @@
 # Changelog
  
 All notable changes to InboxKey OTP are recorded here.
-Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer](https://semver.org/).
+Format based on [Keep a Changelog](https://keepachangelog.com/)
  
 
 ## [Unreleased]
 
 ### Added
 - Light and dark themes for the popup, with system-preference detection and a saved theme choice.
+- Open a detected code's matching email in Gmail to review the full message.
+
+### Fixed
+- Ignore four-digit years as verification codes.
 
 
 ## [1.1.0] - 2026-12-18

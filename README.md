@@ -19,6 +19,7 @@ InboxKey OTP checks recent messages in your Gmail inbox and looks for likely one
 - Scan up to 25 recent emails from the last 24 hours.
 - Spot likely 4–8 digit verification codes.
 - Copy a code with one click.
+- Open the matching email in Gmail to review the full message.
 - See which sender and email the code came from.
 
 The code detector uses simple text patterns. It is a convenience tool, so it can miss codes in image-only or unusual emails, and it can occasionally mistake another number for a code. Check the sender and subject before using a result.
@@ -29,7 +30,7 @@ The code detector uses simple text patterns. It is a convenience tool, so it can
 2. A Google sign-in window opens (via `chrome.identity.launchWebAuthFlow`), so it works in Chrome, Brave, Edge and other Chromium browsers.
 3. The extension uses Google's official Gmail API to list recent messages and read their contents.
 4. A small code matcher checks the email text for common verification-code patterns.
-5. Possible codes are displayed in the popup, where you can copy one.
+5. Possible codes are displayed in the popup, where you can copy one or open its email in Gmail.
 
 ### Access and data handling
 
