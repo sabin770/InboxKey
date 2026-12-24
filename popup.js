@@ -105,10 +105,27 @@ function decodeBody(data) {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
+function stripHtml(html) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/gi, '"');
+}
+
+// Many verification emails are HTML-only (no text/plain part at all), so we read
+// text/html too, stripped of tags, instead of relying on Gmail's short snippet.
 function collectText(part, chunks) {
   if (!part) return;
   if (part.mimeType === "text/plain" && part.body?.data) {
     chunks.push(decodeBody(part.body.data));
+  } else if (part.mimeType === "text/html" && part.body?.data) {
+    chunks.push(stripHtml(decodeBody(part.body.data)));
   }
   if (part.parts) part.parts.forEach((p) => collectText(p, chunks));
 }
@@ -119,25 +136,58 @@ function header(headers, name) {
   );
 }
 
+// A candidate token already matches [A-Za-z0-9]{4,8}; only require it to contain
+// a digit so we don't pick up ordinary words ("code", "your", "please", ...) that
+// happen to be 4-8 letters long. This also naturally accepts purely numeric codes.
+function looksLikeCode(candidate) {
+  return /\d/.test(candidate) && !/^(?:19|20)\d{2}$/.test(candidate); // skip bare years
+}
+
+// Scans forward from a keyword match for the first alphanumeric token that
+// looks like a code, skipping filler words ("is", "your", "code", "on your
+// device", ...) in between. radius needs to be generous: real emails often put
+// several filler words between the keyword and the actual code.
+function codeNear(text, keywordRegex, radius = 100) {
+  const m = keywordRegex.exec(text);
+  if (!m) return null;
+  const start = m.index + m[0].length;
+  const window = text.slice(start, start + radius);
+  const tokenRe = /\b[A-Za-z0-9]{4,8}\b/g;
+  let tok;
+  while ((tok = tokenRe.exec(window))) {
+    if (looksLikeCode(tok[0])) return tok[0].toUpperCase();
+  }
+  return null;
+}
+
 function extractCode(text) {
   const clean = text
     .replace(/https?:\/\/\S+/gi, " ")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ");
-  const patterns = [
-    /(?:verification|verify|security|one[- ]time|otp|login|confirmation|passcode|authentication)[^\d]{0,55}(\d{4,8})/i,
-    /\b(?:code|otp|passcode)\s*(?:is|:|=)?\s*(\d{4,8})\b/i,
-    /(\d{4,8})[^\d]{0,45}(?:is your|as your|your)\s+(?:verification|security|one[- ]time|login)?\s*(?:code|otp|passcode)/i,
-    /\b(\d{6})\b/,
-  ];
-  for (const pattern of patterns) {
-    const match = clean.match(pattern);
-    if (!match) continue;
 
-    const code = match[1];
-    if (/^(?:19|20)\d{2}$/.test(code)) continue;
+  // 1) a code shortly after a context keyword ("verification code is 7BCED4")
+  const afterKeyword = codeNear(
+    clean,
+    /(?:verification|verify|security|one[- ]time|otp|sign[- ]?in|log[- ]?in|access|temporary|confirmation|passcode|authentication)/i
+  );
+  if (afterKeyword) return afterKeyword;
 
-    return code;
+  // 2) "code/otp/passcode/pin is/:/= XXXXXX"
+  const afterCodeIs = codeNear(clean, /\b(?:code|otp|passcode|pin)\b\s*(?:is|:|=)?\s*/i);
+  if (afterCodeIs) return afterCodeIs;
+
+  // 3) code appears BEFORE the keyword ("7BCED4 is your security code")
+  const beforeMatch = clean.match(
+    /\b([A-Za-z0-9]{4,8})\b[^\n]{0,60}?(?:is your|as your|your)\s+(?:verification|security|one[- ]time|sign[- ]?in|log[- ]?in)?\s*(?:code|otp|passcode|pin)/i
+  );
+  if (beforeMatch && looksLikeCode(beforeMatch[1])) {
+    return beforeMatch[1].toUpperCase();
   }
+
+  // 4) fallback: a bare 6-digit number anywhere, for emails with no context words
+  const bare = clean.match(/\b(\d{6})\b/);
+  if (bare) return bare[1];
+
   return null;
 }
 

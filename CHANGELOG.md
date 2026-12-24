@@ -12,6 +12,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/)
 
 ### Fixed
 - Ignore four-digit years as verification codes.
+- Recognize alphanumeric codes (e.g. `7BCED4`), not just all-digit ones. Previously any
+  email whose code mixed letters and numbers was silently skipped, which made it look
+  like recent codes from the last 24 hours were missing entirely rather than just
+  unrecognized.
+- Fix a case where a code with filler words between it and "code"/"is" (e.g. "Enter this
+  code on your device: 482913") would be cut off mid-code or missed entirely because the
+  search window around the keyword was too short.
+- Read HTML email bodies (not just plain-text ones) when looking for a code. Previously
+  an HTML-only email fell back to Gmail's short snippet, which could cut off before the
+  code appeared at all.
 
 
 ## [1.1.0] - 2026-12-18
