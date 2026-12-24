@@ -31,3 +31,10 @@ async function authorize(interactive) {
   return token;
 }
 
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type !== "auth") return;
+  authorize(Boolean(msg.interactive))
+    .then((token) => sendResponse({ ok: true, token }))
+    .catch((err) => sendResponse({ ok: false, error: err.message }));
+  return true; // keep the channel open for the async response
+});
