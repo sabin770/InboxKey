@@ -48,6 +48,7 @@ const OPEN_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 13v6H5V6h6"/></svg>';
 
 let state = null; // { items, checked, scannedAt }
+let activeScanId = 0;
 
 /* ---------- helpers ---------- */
 
@@ -105,17 +106,27 @@ function decodeBody(data) {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
-function stripHtml(html) {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
+function decodeEntities(str) {
+  return str
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/gi, '"');
+    .replace(/&#39;/gi, "'")
+    .replace(/&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+
+function stripHtml(html) {
+  return decodeEntities(
+    html
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<(?:br|\/p|\/div|\/tr|\/li|\/td|\/th|\/h[1-6])\b[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+  );
 }
 
 // Many verification emails are HTML-only (no text/plain part at all), so we read
@@ -136,59 +147,136 @@ function header(headers, name) {
   );
 }
 
-// A candidate token already matches [A-Za-z0-9]{4,8}; only require it to contain
-// a digit so we don't pick up ordinary words ("code", "your", "please", ...) that
-// happen to be 4-8 letters long. This also naturally accepts purely numeric codes.
-function looksLikeCode(candidate) {
-  return /\d/.test(candidate) && !/^(?:19|20)\d{2}$/.test(candidate); // skip bare years
+const CODE_BLOCKLIST = new Set([
+  "OAUTH2",
+  "SHA256",
+  "SHA512",
+  "UTF8MB4",
+  "TLS12",
+  "TLS13",
+  "HTTP2",
+  "BASE64",
+  "HTML5",
+]);
+
+function stripNoise(text) {
+  return text
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ")
+    // Only strip IPv6 when explicitly labeled or preceded by IP/Address, never across lines
+    .replace(
+      /(?:\b(?:ip(?:\s*address)?|ipv6|gateway|dns)\b[^\n\r]{0,20})?\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b/gi,
+      " "
+    )
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?\b/g, " ") // IPv4
+    .replace(/\b(?:port|rfc\s*\d+|v\d+)\b/gi, " ");
 }
 
-// Scans forward from a keyword match for the first alphanumeric token that
-// looks like a code, skipping filler words ("is", "your", "code", "on your
-// device", ...) in between. radius needs to be generous: real emails often put
-// several filler words between the keyword and the actual code.
-function codeNear(text, keywordRegex, radius = 100) {
-  const m = keywordRegex.exec(text);
-  if (!m) return null;
-  const start = m.index + m[0].length;
-  const window = text.slice(start, start + radius);
-  const tokenRe = /\b[A-Za-z0-9]{4,8}\b/g;
-  let tok;
-  while ((tok = tokenRe.exec(window))) {
-    if (looksLikeCode(tok[0])) return tok[0].toUpperCase();
+// Collapses HTML digit/letter boxes like "7 B C E D 4" -> "7BCED4"
+function collapseSpacedCodes(text) {
+  return text.replace(
+    /(?:^|[\s:=\-–—])([A-Za-z0-9](?:[\s\u00A0]+[\r\n]*[A-Za-z0-9]){3,7})(?=$|[\s.,!?:;)\]])/gm,
+    (match, seq) => {
+      const compact = seq.replace(/[\s\u00A0\r\n]+/g, "");
+      if (/^(?:19|20)\d{2}$/.test(compact)) return match;
+      if (!/\d/.test(compact)) return match;
+      return match.replace(seq, compact);
+    }
+  );
+}
+
+function looksLikeCode(candidate) {
+  const upper = (candidate || "").toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(upper)) return false;
+  if (/^(?:19|20)\d{2}$/.test(upper)) return false;
+  if (CODE_BLOCKLIST.has(upper)) return false;
+  // Accept alphanumeric codes (like 7BCED4) or pure numeric codes (like 482910)
+  return /\d/.test(upper);
+}
+
+function scoreCandidate(code, context) {
+  const isMixed = /\d/.test(code) && /[A-Z]/.test(code);
+  const isNumeric = /^\d{4,8}$/.test(code);
+  if (!isMixed && !isNumeric) return -1;
+
+  let score = 0;
+  if (isMixed) score += 25;
+  if (code.length === 6 || code.length === 8) score += 10;
+
+  if (
+    /(?:code\s+requested|verification\s+code|security\s+code|one[- ]time\s+(?:code|passcode)|otp|passcode|pin|confirmation\s+code|auth(?:entication)?\s+code|enter the following code|finish signing in)/i.test(
+      context
+    )
+  ) {
+    score += 70;
+  } else if (
+    /(?:verify|verification|security|one[- ]time|otp|sign[- ]?in|log[- ]?in|access|temporary|confirmation|passcode|authentication|code|pin)/i.test(
+      context
+    )
+  ) {
+    score += 45;
   }
-  return null;
+  return score;
 }
 
 function extractCode(text) {
-  const clean = text
-    .replace(/https?:\/\/\S+/gi, " ")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, " ");
+  const cleaned = collapseSpacedCodes(stripNoise(text));
+  const hasAuthContext =
+    /(?:verif|otp|code|pin|login|sign[- ]?in|2fa|mfa|security|account|indiegala|finish signing in)/i.test(
+      cleaned
+    );
 
-  // 1) a code shortly after a context keyword ("verification code is 7BCED4")
-  const afterKeyword = codeNear(
-    clean,
-    /(?:verification|verify|security|one[- ]time|otp|sign[- ]?in|log[- ]?in|access|temporary|confirmation|passcode|authentication)/i
-  );
-  if (afterKeyword) return afterKeyword;
+  const candidates = new Map();
 
-  // 2) "code/otp/passcode/pin is/:/= XXXXXX"
-  const afterCodeIs = codeNear(clean, /\b(?:code|otp|passcode|pin)\b\s*(?:is|:|=)?\s*/i);
-  if (afterCodeIs) return afterCodeIs;
-
-  // 3) code appears BEFORE the keyword ("7BCED4 is your security code")
-  const beforeMatch = clean.match(
-    /\b([A-Za-z0-9]{4,8})\b[^\n]{0,60}?(?:is your|as your|your)\s+(?:verification|security|one[- ]time|sign[- ]?in|log[- ]?in)?\s*(?:code|otp|passcode|pin)/i
-  );
-  if (beforeMatch && looksLikeCode(beforeMatch[1])) {
-    return beforeMatch[1].toUpperCase();
+  function add(raw, bonus = 0, ctx = "") {
+    if (!looksLikeCode(raw)) return;
+    const code = raw.toUpperCase();
+    const score = scoreCandidate(code, ctx) + bonus;
+    if (score < 45) return;
+    const prev = candidates.get(code) ?? -1;
+    if (score > prev) candidates.set(code, score);
   }
 
-  // 4) fallback: a bare 6-digit number anywhere, for emails with no context words
-  const bare = clean.match(/\b(\d{6})\b/);
-  if (bare) return bare[1];
+  // 1) Keyword followed by code — ALLOW newlines ([\s\S]{0,160}?)
+  const afterKeywordRe =
+    /\b(?:code\s+requested|verification\s+code|security\s+code|one[- ]time\s+(?:code|passcode)|otp|passcode|pin|confirmation\s+code|auth(?:entication)?\s+code|enter the following code|finish signing in|verification|verify|security|one[- ]time|sign[- ]?in|log[- ]?in|temporary|confirmation)\b[\s\S]{0,160}?\b([A-Za-z0-9]{4,8})\b/gi;
+  for (const m of cleaned.matchAll(afterKeywordRe)) {
+    const ctx = cleaned.slice(Math.max(0, m.index - 40), m.index + m[0].length + 40);
+    add(m[1], 40, ctx);
+  }
 
-  return null;
+  // 2) Code before keyword (allow newlines)
+  const beforeKeywordRe =
+    /\b([A-Za-z0-9]{4,8})\b[\s\S]{0,100}?\b(?:is your|as your|your|for your)\s+(?:account\s+)?(?:verification|security|one[- ]time|sign[- ]?in|log[- ]?in|confirmation)?\s*(?:code|otp|passcode|pin)\b/gi;
+  for (const m of cleaned.matchAll(beforeKeywordRe)) {
+    add(m[1], 30, m[0]);
+  }
+
+  // 3) Standalone alphanumeric OTP line (e.g. "7BCED4" on its own line) when auth context exists
+  if (hasAuthContext) {
+    for (const m of cleaned.matchAll(/^\s*([A-Za-z0-9]{5,8})\s*$/gm)) {
+      const token = m[1];
+      if (/\d/.test(token) && /[A-Za-z]/.test(token)) {
+        add(token, 55, "verification code standalone line");
+      }
+    }
+  }
+
+  // 4) Spaced numeric OTPs ("123 456") near auth context
+  const spacedDigitsRe = /\b(\d{3})\s+(\d{3})\b/g;
+  for (const m of cleaned.matchAll(spacedDigitsRe)) {
+    const ctx = cleaned.slice(Math.max(0, m.index - 80), m.index + 80);
+    add(`${m[1]}${m[2]}`, 15, ctx);
+  }
+
+  // 5) Fallback: 6-digit numeric code only if auth context exists
+  if (candidates.size === 0 && hasAuthContext) {
+    const bare = cleaned.match(/\b(\d{6})\b/);
+    if (bare) return bare[1];
+  }
+
+  const best = [...candidates.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
 }
 
 async function scanGmail(token) {
@@ -217,7 +305,7 @@ async function scanGmail(token) {
     const code = extractCode(`${subject}\n${body}\n${data.snippet || ""}`);
     if (!code) continue;
     const from = header(headers, "from");
-    const key = `${code}|${from}`;
+    const key = `${code}|${senderName(from).toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
     items.push({
@@ -369,6 +457,7 @@ function refreshTimes() {
 /* ---------- scan flow ---------- */
 
 async function scan(interactive) {
+  const scanId = ++activeScanId;
   scanButton.disabled = true;
   scanButton.classList.add("loading");
   setStatus(interactive ? "Connecting securely to Gmail…" : "Refreshing…");
@@ -383,10 +472,12 @@ async function scan(interactive) {
       token = await getToken(interactive);
       result = await scanGmail(token);
     }
+    if (scanId !== activeScanId) return;
     state = { ...result, scannedAt: Date.now() };
     await session.set({ state });
     render();
   } catch (error) {
+    if (scanId !== activeScanId) return;
     if (interactive || !state) {
       setStatus(
         interactive
@@ -397,12 +488,15 @@ async function scan(interactive) {
       refreshTimes(); // silent refresh failed: keep showing saved codes
     }
   } finally {
-    scanButton.disabled = false;
-    scanButton.classList.remove("loading");
+    if (scanId === activeScanId) {
+      scanButton.disabled = false;
+      scanButton.classList.remove("loading");
+    }
   }
 }
 
 async function signOut() {
+  activeScanId++;
   await session.remove(["auth", "state"]);
   await chrome.storage.local.remove("signedIn");
   state = null;
